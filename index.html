@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metronome Sync</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #222; color: #fff; padding: 20px; }
+        .container { max-width: 600px; margin: 0 auto; background: #333; padding: 20px; border-radius: 12px; }
+        button { padding: 15px 30px; font-size: 1.2rem; margin: 10px; border-radius: 8px; border: none; cursor: pointer; }
+        #startBtn { background: #007bff; color: white; }
+        #stopBtn { background: #dc3545; color: white; }
+        button:disabled { background: #555; }
+        canvas { width: 100%; height: 150px; background: #000; margin-top: 20px; border-radius: 8px; }
+        input[type="number"] { font-size: 1.2rem; padding: 5px; width: 60px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>レガート・トレーナー</h1>
+        <p>マイクを許可してスタートを押してください</p>
+        <div>
+            <label>BPM: <input type="number" id="bpmInput" value="60"></label>
+        </div>
+        <br>
+        <button id="startBtn">スタート</button>
+        <button id="stopBtn" disabled>ストップ</button>
+        <canvas id="visualizer"></canvas>
+    </div>
+
+    <script>
+        let audioCtx, analyser, microphone, isRunning = false;
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+
+        async function startApp() {
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                microphone = audioCtx.createMediaStreamSource(stream);
+                analyser = audioCtx.createAnalyser();
+                microphone.connect(analyser);
+                
+                isRunning = true;
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = false;
+                draw();
+            } catch (e) {
+                alert("マイクの使用を許可してください！設定を確認してください。");
+                console.error(e);
+            }
+        }
+
+        function stopApp() {
+            isRunning = false;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            if(audioCtx) audioCtx.close();
+        }
+
+        function draw() {
+            if(!isRunning) return;
+            requestAnimationFrame(draw);
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            analyser.getByteTimeDomainData(dataArray);
+
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#0f0';
+            ctx.beginPath();
+
+            const sliceWidth = canvas.width * 1.0 / bufferLength;
+            let x = 0;
+
+            for(let i = 0; i < bufferLength; i++) {
+                const v = dataArray[i] / 128.0;
+                const y = v * canvas.height / 2;
+                if(i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+                x += sliceWidth;
+            }
+            ctx.lineTo(canvas.width, canvas.height / 2);
+            ctx.stroke();
+        }
+
+        document.getElementById('startBtn').addEventListener('click', startApp);
+        document.getElementById('stopBtn').addEventListener('click', stopApp);
+    </script>
+</body>
+</html>

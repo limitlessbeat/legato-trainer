@@ -1,92 +1,554 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Metronome Sync</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>Legato Trainer v25</title>
     <style>
-        body { font-family: sans-serif; text-align: center; background: #222; color: #fff; padding: 20px; }
-        .container { max-width: 600px; margin: 0 auto; background: #333; padding: 20px; border-radius: 12px; }
-        button { padding: 15px 30px; font-size: 1.2rem; margin: 10px; border-radius: 8px; border: none; cursor: pointer; }
-        #startBtn { background: #007bff; color: white; }
-        #stopBtn { background: #dc3545; color: white; }
-        button:disabled { background: #555; }
-        canvas { width: 100%; height: 150px; background: #000; margin-top: 20px; border-radius: 8px; }
-        input[type="number"] { font-size: 1.2rem; padding: 5px; width: 60px; text-align: center; }
+        /* --- v25 STYLE --- */
+        :root {
+            --c-bg: #000000;
+            --c-panel: #111111;
+            --c-border: #333333;
+            --c-text: #ffffff;
+            --c-sub: #888888;
+            --c-accent: #007bff;
+            --c-good: #4cd964;
+            --c-warn: #ffcc00;
+            --c-bad: #ff3b30;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: "SF Mono", "Roboto Mono", -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--c-bg);
+            color: var(--c-text);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* HEADER */
+        .header {
+            padding: 12px 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--c-border);
+            flex-shrink: 0;
+        }
+        h1 { margin: 0; font-size: 0.9rem; font-weight: 800; letter-spacing: 1px; color: #ccc; }
+        .mode-select {
+            background: #222; color: #fff; border: 1px solid #444;
+            padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; outline: none;
+            font-weight: bold;
+        }
+
+        /* STATUS */
+        .status-bar {
+            padding: 10px; background: #080808;
+            display: flex; flex-direction: column; align-items: center; gap: 5px;
+            border-bottom: 1px solid var(--c-border);
+            flex-shrink: 0;
+        }
+        .star-row { display: flex; gap: 15px; font-size: 1.5rem; color: #333; }
+        .star.active { color: #ffd700; text-shadow: 0 0 10px rgba(255, 215, 0, 0.8); transform: scale(1.2); transition: transform 0.2s; }
+        
+        .progress-track { width: 100%; height: 4px; background: #222; border-radius: 2px; overflow: hidden; margin-top: 5px;}
+        .progress-fill { width: 0%; height: 100%; background: var(--c-accent); transition: width 0.1s linear; }
+        
+        .status-msg { 
+            font-size: 0.75rem; color: var(--c-sub); height: 1.2em; margin-top: 2px; font-weight: bold; letter-spacing: 1px;
+            animation: fadeIn 0.5s;
+        }
+        .blink { animation: pulse 1.5s infinite; color: #00d2ff; }
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+
+        /* METRICS */
+        .metrics-area {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+            padding: 10px; flex-shrink: 0;
+        }
+        .card {
+            background: var(--c-panel); border: 1px solid var(--c-border); border-radius: 10px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 15px 0; position: relative; transition: background 0.1s;
+        }
+        .card-lbl { font-size: 0.65rem; color: var(--c-sub); position: absolute; top: 8px; letter-spacing: 1px; }
+        .card-val { font-size: 2.4rem; font-weight: 800; line-height: 1; margin-top: 5px;}
+        .card-sub { font-size: 0.9rem; font-weight: bold; margin-top: 5px; }
+
+        /* VISUALIZER */
+        .wave-area {
+            padding: 0 10px 10px 10px;
+            height: 60px; flex-shrink: 0; position: relative;
+        }
+        .canvas-wrapper {
+            width: 100%; height: 100%; background: #000; border: 1px solid var(--c-border);
+            border-radius: 6px; overflow: hidden; position: relative;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        .input-led {
+            position: absolute; top: 5px; right: 15px;
+            width: 10px; height: 10px; border-radius: 50%;
+            background: #333; border: 1px solid #555;
+            transition: background 0.05s; z-index: 10;
+        }
+        .input-led.on { background: #00d2ff; box-shadow: 0 0 8px #00d2ff; border-color: #fff; }
+
+        /* HISTORY */
+        .history-area {
+            flex-grow: 1; overflow-y: auto; min-height: 0;
+            border-top: 1px solid var(--c-border);
+            background: #050505; position: relative;
+        }
+        .hist-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+        .hist-table th { 
+            text-align: left; padding: 8px; color: var(--c-sub); font-size: 0.65rem; 
+            position: sticky; top: 0; background: #111; z-index: 2;
+            border-bottom: 1px solid var(--c-border);
+        }
+        .hist-table td { padding: 8px; border-bottom: 1px solid #1a1a1a; }
+        .hist-new { background: rgba(0, 123, 255, 0.15); border-left: 3px solid var(--c-accent); animation: flashRow 0.5s; }
+        @keyframes flashRow { from { background: rgba(0, 123, 255, 0.5); } to { background: rgba(0, 123, 255, 0.15); } }
+        .row-judge { font-weight: bold; }
+        .row-legato, .row-timing { text-align: right; }
+
+        /* CONTROLS */
+        .controls-area {
+            padding: 12px; background: #000; border-top: 1px solid var(--c-border);
+            display: flex; gap: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom));
+            flex-shrink: 0;
+        }
+        .bpm-box {
+            background: #222; border-radius: 10px; width: 70px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .bpm-input {
+            background: transparent; border: none; color: #fff; width: 100%;
+            text-align: center; font-size: 1.2rem; font-weight: bold; padding: 0;
+        }
+        .bpm-lbl { font-size: 0.6rem; color: var(--c-sub); }
+        .btn {
+            flex: 1; border: none; border-radius: 10px; font-size: 1.1rem; font-weight: bold;
+            cursor: pointer; padding: 12px; letter-spacing: 1px;
+        }
+        .btn-start { background: var(--c-accent); color: white; }
+        .btn-stop { background: var(--c-bad); color: white; opacity: 0.3; pointer-events: none; }
+        .btn-stop.active { opacity: 1; pointer-events: auto; }
+
+        /* SETTINGS */
+        details { flex-shrink: 0; padding: 5px 10px; background: #080808; border-top: 1px solid #222; }
+        summary { color: #555; font-size: 0.65rem; text-align: center; padding: 5px; cursor: pointer; list-style: none; }
+        .settings-wrap { padding-bottom: 5px; display: flex; flex-direction: column; gap: 8px; }
+        .setting-item { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; color: #ccc; }
+        input[type=range] { width: 120px; accent-color: var(--c-accent); }
+
+        /* OVERLAY */
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 99; display: none;
+            flex-direction: column; justify-content: center; align-items: center;
+            animation: fadeIn 0.3s;
+        }
+        @keyframes fadeIn { from {opacity:0} to {opacity:1}}
+        .overlay h2 { font-size: 2.5rem; color: var(--c-warn); margin-bottom: 10px; text-shadow: 0 0 20px rgba(255, 204, 0, 0.5); }
+        .overlay p { color: #fff; margin-bottom: 30px; font-size: 0.9rem; }
+        .btn-restart { 
+            padding: 15px 40px; border-radius: 30px; border: none; 
+            font-size: 1.2rem; font-weight: bold; cursor: pointer; 
+            background: #fff; color: #000; 
+        }
+        
+        /* Colors */
+        .c-p { color: var(--c-good); } .c-g { color: var(--c-warn); } .c-b { color: var(--c-bad); }
+        .bg-p { background: rgba(76, 217, 100, 0.2); border-color: var(--c-good); }
+        .bg-g { background: rgba(255, 204, 0, 0.2); border-color: var(--c-warn); }
+        .bg-b { background: rgba(255, 59, 48, 0.2); border-color: var(--c-bad); }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>レガート・トレーナー</h1>
-        <p>マイクを許可してスタートを押してください</p>
-        <div>
-            <label>BPM: <input type="number" id="bpmInput" value="60"></label>
-        </div>
-        <br>
-        <button id="startBtn">スタート</button>
-        <button id="stopBtn" disabled>ストップ</button>
-        <canvas id="visualizer"></canvas>
+
+<div class="header">
+    <h1>LEGATO TRAINER v25</h1>
+    <select id="grooveSelect" class="mode-select">
+        <option value="1">Groove 1 (1/4)</option>
+        <option value="2">Groove 2 (1/8)</option>
+        <option value="3">Groove 3 (1/3)</option>
+        <option value="4">Groove 4 (Dotted)</option>
+    </select>
+</div>
+
+<div class="status-bar">
+    <div class="star-row">
+        <span id="s1" class="star">★</span><span id="s2" class="star">★</span>
+        <span id="s3" class="star">★</span><span id="s4" class="star">★</span>
     </div>
+    <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+    <div id="statusMsg" class="status-msg">READY</div>
+</div>
 
-    <script>
-        let audioCtx, analyser, microphone, isRunning = false;
-        const canvas = document.getElementById('visualizer');
-        const ctx = canvas.getContext('2d');
+<div class="metrics-area">
+    <div id="cardTime" class="card">
+        <span class="card-lbl">TIMING</span>
+        <div id="valTime" class="card-val">--</div>
+        <div id="subTime" class="card-sub">READY</div>
+    </div>
+    <div id="cardLegato" class="card">
+        <span class="card-lbl">LEGATO</span>
+        <div id="valLegato" class="card-val">--</div>
+        <div id="subLegato" class="card-sub">--</div>
+    </div>
+</div>
 
-        async function startApp() {
-            try {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                microphone = audioCtx.createMediaStreamSource(stream);
-                analyser = audioCtx.createAnalyser();
-                microphone.connect(analyser);
-                
-                isRunning = true;
-                document.getElementById('startBtn').disabled = true;
-                document.getElementById('stopBtn').disabled = false;
-                draw();
-            } catch (e) {
-                alert("マイクの使用を許可してください！設定を確認してください。");
-                console.error(e);
+<div class="wave-area">
+    <div id="inputLed" class="input-led"></div>
+    <div class="canvas-wrapper">
+        <canvas id="scope"></canvas>
+    </div>
+</div>
+
+<div class="history-area">
+    <table class="hist-table">
+        <thead>
+            <tr>
+                <th style="width:30px">#</th>
+                <th>JUDGE</th>
+                <th style="text-align:right">LEGATO</th>
+                <th style="text-align:right">DIFF</th>
+            </tr>
+        </thead>
+        <tbody id="histBody"></tbody>
+    </table>
+</div>
+
+<details>
+    <summary>SETTINGS ▼</summary>
+    <div class="settings-wrap">
+        <div class="setting-item"><span>Vol</span> <input type="range" id="inVol" min="0" max="100" value="50"></div>
+        <div class="setting-item"><span>Sens</span> <input type="range" id="inSens" min="1" max="50" value="15"></div>
+        <div class="setting-item"><span>Latency</span> <input type="range" id="inLat" min="0" max="300" value="100"></div>
+    </div>
+</details>
+
+<div class="controls-area">
+    <div class="bpm-box">
+        <input type="number" id="inBpm" class="bpm-input" value="90">
+        <span class="bpm-lbl">BPM</span>
+    </div>
+    <button id="btnStart" class="btn btn-start">START</button>
+    <button id="btnStop" class="btn btn-stop">STOP</button>
+</div>
+
+<div id="overlay" class="overlay">
+    <h2>CLEAR!</h2>
+    <p>Excellent Rhythm & Control</p>
+    <button id="btnRestart" class="btn-restart">NEXT CHALLENGE</button>
+</div>
+
+<script>
+const engine = {
+    ctx: null, mic: null, analyser: null, gain: null,
+    running: false, 
+    gameActive: false, 
+    bpm: 90, nextTime: 0,
+    
+    patterns: { 1: [1.0], 2: [0.5, 0.5], 3: [0.666, 0.333], 4: [0.75, 0.25] },
+    currentPattern: 1, pIndex: 0, beatCount: 0,
+    
+    targetQueue: [], vol: 0.5, 
+    thresh: 0.03,
+    latency: 0.100,
+    noteOn: false, noteStart: 0, lastHitId: -1,
+    cycleHits: [], stars: 0
+};
+
+const ui = {
+    start: document.getElementById('btnStart'),
+    stop: document.getElementById('btnStop'),
+    restart: document.getElementById('btnRestart'),
+    bpm: document.getElementById('inBpm'),
+    groove: document.getElementById('grooveSelect'),
+    canvas: document.getElementById('scope'),
+    hist: document.getElementById('histBody'),
+    valTime: document.getElementById('valTime'), subTime: document.getElementById('subTime'), cardTime: document.getElementById('cardTime'),
+    valLeg: document.getElementById('valLegato'), subLeg: document.getElementById('subLegato'), cardLeg: document.getElementById('cardLegato'),
+    bar: document.getElementById('progressBar'), msg: document.getElementById('statusMsg'),
+    stars: [document.getElementById('s1'), document.getElementById('s2'), document.getElementById('s3'), document.getElementById('s4')],
+    inputLed: document.getElementById('inputLed'),
+    inVol: document.getElementById('inVol'), inSens: document.getElementById('inSens'), inLat: document.getElementById('inLat'),
+    overlay: document.getElementById('overlay')
+};
+
+async function initAudio() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    engine.ctx = new AC();
+    engine.gain = engine.ctx.createGain();
+    engine.gain.connect(engine.ctx.destination);
+    if (engine.ctx.state === 'suspended') await engine.ctx.resume();
+    
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+            audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false, latency: 0 }
+        });
+        engine.mic = engine.ctx.createMediaStreamSource(stream);
+        engine.analyser = engine.ctx.createAnalyser();
+        engine.analyser.fftSize = 1024;
+        engine.mic.connect(engine.analyser);
+    } catch(e) { alert("Microphone Access Denied"); return false; }
+    return true;
+}
+
+function scheduler() {
+    while (engine.nextTime < engine.ctx.currentTime + 0.1) {
+        scheduleNote(engine.nextTime);
+        advanceNote();
+    }
+    if (engine.running) setTimeout(scheduler, 25);
+}
+
+function scheduleNote(time) {
+    const osc = engine.ctx.createOscillator();
+    const g = engine.ctx.createGain();
+    const isDownbeat = (engine.beatCount % 4 === 0) && (engine.pIndex === 0);
+    osc.frequency.value = isDownbeat ? 1500 : (engine.pIndex === 0 ? 1000 : 600);
+    g.gain.value = 1.0;
+    osc.connect(g); g.connect(engine.gain);
+    osc.start(time); osc.stop(time + 0.04);
+
+    engine.targetQueue = engine.targetQueue.filter(t => t.time > engine.ctx.currentTime - 1.0);
+    const pattern = engine.patterns[engine.currentPattern];
+    const dur = (60 / engine.bpm) * pattern[engine.pIndex];
+    
+    engine.targetQueue.push({ id: Date.now() + Math.random(), time: time, duration: dur, hit: false });
+}
+
+function advanceNote() {
+    const pattern = engine.patterns[engine.currentPattern];
+    const secondsPerBeat = 60.0 / engine.bpm;
+    engine.nextTime += secondsPerBeat * pattern[engine.pIndex];
+    engine.pIndex++;
+    if (engine.pIndex >= pattern.length) {
+        engine.pIndex = 0;
+        engine.beatCount++;
+        if (engine.gameActive) updateGameProgress();
+    }
+}
+
+function detectionLoop() {
+    if (!engine.running) return;
+    const data = new Uint8Array(engine.analyser.frequencyBinCount);
+    engine.analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for(let i=0; i<data.length; i++) { const x = (data[i]-128)/128.0; sum += x*x; }
+    const rms = Math.sqrt(sum / data.length);
+    const now = engine.ctx.currentTime;
+    
+    if (rms > engine.thresh) ui.inputLed.classList.add('on');
+    else ui.inputLed.classList.remove('on');
+
+    if (!engine.noteOn && rms > engine.thresh) {
+        if (now - engine.noteStart > 0.05) {
+            engine.noteOn = true; engine.noteStart = now; 
+            if (!engine.gameActive) {
+                engine.gameActive = true;
+                ui.msg.innerText = "COLLECT 4 STARS";
+                ui.msg.classList.remove('blink');
+                engine.beatCount = 0; 
+                ui.bar.style.width = "0%";
             }
+            processHit(now);
         }
+    }
+    if (engine.noteOn && rms < (engine.thresh * 0.5)) {
+        engine.noteOn = false; processRelease(now);
+    }
+    drawScope(rms);
+    requestAnimationFrame(detectionLoop);
+}
 
-        function stopApp() {
-            isRunning = false;
-            document.getElementById('startBtn').disabled = false;
-            document.getElementById('stopBtn').disabled = true;
-            if(audioCtx) audioCtx.close();
+function processHit(inputTime) {
+    if (!engine.gameActive) return;
+
+    const correctedTime = inputTime - engine.latency;
+    let bestTarget = null; let minDiff = Infinity;
+    engine.targetQueue.forEach(t => {
+        const diff = Math.abs(correctedTime - t.time);
+        if (diff < minDiff && !t.hit) { minDiff = diff; bestTarget = t; }
+    });
+    
+    if (bestTarget && minDiff < 0.13) {
+        bestTarget.hit = true;
+        engine.lastHitId = bestTarget.id;
+        const diffMs = Math.round((correctedTime - bestTarget.time) * 1000);
+        renderTiming(diffMs);
+        bestTarget.actualStart = engine.noteStart;
+    }
+}
+
+function processRelease(releaseTime) {
+    const target = engine.targetQueue.find(t => t.id === engine.lastHitId);
+    if (target && !target.processed) {
+        const dur = releaseTime - target.actualStart;
+        let pct = Math.round((dur / target.duration) * 100);
+        if(pct > 100) pct = 100;
+        if(dur < 0.03) return; 
+        
+        target.processed = true;
+        renderLegato(pct);
+        engine.cycleHits.push({ timing: target.lastDiff, legato: pct });
+        addHistory(target.lastJudge, pct, target.lastDiff);
+    }
+}
+
+function renderTiming(diff) {
+    const abs = Math.abs(diff);
+    let judge = "LATE"; let cls = "bg-b"; let col = "c-b";
+    if (diff < 0) judge = "EARLY";
+    if (abs <= 45) { judge = "PERFECT"; cls = "bg-p"; col = "c-p"; }
+    else if (abs <= 100) { judge = "GOOD"; cls = "bg-g"; col = "c-g"; }
+    
+    ui.valTime.innerText = (diff>0?"+":"") + diff;
+    ui.subTime.innerText = judge; ui.subTime.className = "card-sub " + col;
+    ui.cardTime.className = "card " + cls;
+    setTimeout(() => ui.cardTime.className = "card", 150);
+    
+    const target = engine.targetQueue.find(t => t.id === engine.lastHitId);
+    if(target) { target.lastDiff = diff; target.lastJudge = judge; }
+}
+
+function renderLegato(pct) {
+    let judge = "SHORT"; let cls = "bg-b"; let col = "c-b";
+    if (pct >= 85) { judge = "EXCELLENT"; cls = "bg-p"; col = "c-p"; }
+    else if (pct >= 60) { judge = "OK"; cls = "bg-g"; col = "c-g"; }
+    
+    ui.valLeg.innerText = pct + "%";
+    ui.subLeg.innerText = judge; ui.subLeg.className = "card-sub " + col;
+    ui.cardLeg.className = "card " + cls;
+    setTimeout(() => ui.cardLeg.className = "card", 150);
+}
+
+function addHistory(judge, legato, diff) {
+    const row = document.createElement('tr');
+    row.className = "hist-new";
+    let col = "c-b";
+    if(judge==="PERFECT") col = "c-p"; if(judge==="GOOD") col = "c-g";
+    row.innerHTML = `<td>#</td><td class="${col}" style="font-weight:bold">${judge}</td><td style="text-align:right">${legato}%</td><td style="text-align:right; font-family:monospace">${diff>0?"+"+diff:diff}</td>`;
+    ui.hist.prepend(row);
+    if (ui.hist.children.length > 30) ui.hist.lastChild.remove();
+}
+
+function updateGameProgress() {
+    const cyclePos = engine.beatCount % 16;
+    const pct = (cyclePos / 16) * 100;
+    ui.bar.style.width = pct + "%";
+    if (cyclePos === 0 && engine.beatCount > 0) evaluateCycle();
+}
+
+function evaluateCycle() {
+    const hits = engine.cycleHits.length;
+    if (hits < 4) { 
+        ui.msg.innerText = "PLAY MORE NOTES!"; ui.msg.style.color = "#666";
+    } else {
+        const avgT = engine.cycleHits.reduce((a,b)=>a+Math.abs(b.timing),0) / hits;
+        const avgL = engine.cycleHits.reduce((a,b)=>a+b.legato,0) / hits;
+        if (avgT <= 60 && avgL >= 75) {
+            engine.stars++; ui.msg.innerText = "GREAT! STAR GET!"; ui.msg.style.color = "#ffd700"; updateStars();
+        } else {
+            ui.msg.innerText = `TRY AGAIN (Avg: ${Math.round(avgT)}ms / ${Math.round(avgL)}%)`; ui.msg.style.color = "#ff3b30";
         }
+    }
+    engine.cycleHits = [];
+    setTimeout(() => ui.bar.style.width = "0%", 500);
+}
 
-        function draw() {
-            if(!isRunning) return;
-            requestAnimationFrame(draw);
-            const bufferLength = analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            analyser.getByteTimeDomainData(dataArray);
+function updateStars() {
+    for(let i=0; i<4; i++) {
+        if(i < engine.stars) ui.stars[i].classList.add('active');
+        else ui.stars[i].classList.remove('active');
+    }
+    if(engine.stars >= 4) finishGame();
+}
 
-            ctx.fillStyle = '#000';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = '#0f0';
-            ctx.beginPath();
+function finishGame() {
+    engine.running = false; ui.stop.click(); ui.overlay.style.display = 'flex';
+}
 
-            const sliceWidth = canvas.width * 1.0 / bufferLength;
-            let x = 0;
+function resetToReady() {
+    ui.overlay.style.display = 'none';
+    engine.stars = 0; updateStars();
+    engine.gameActive = false; 
+    engine.beatCount = 0;
+    
+    ui.bar.style.width = "0%"; 
+    ui.msg.innerText = "LISTEN... PLAY TO START"; 
+    ui.msg.style.color = "#00d2ff"; ui.msg.classList.add('blink');
+    
+    ui.hist.innerHTML = "";
+    ui.valTime.innerText = "--"; ui.subTime.innerText = "READY"; ui.subTime.className = "card-sub";
+    ui.valLeg.innerText = "--"; ui.subLeg.innerText = "--"; ui.subLeg.className = "card-sub";
+}
 
-            for(let i = 0; i < bufferLength; i++) {
-                const v = dataArray[i] / 128.0;
-                const y = v * canvas.height / 2;
-                if(i === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-                x += sliceWidth;
-            }
-            ctx.lineTo(canvas.width, canvas.height / 2);
-            ctx.stroke();
-        }
+const ctxScope = ui.canvas.getContext('2d');
+function drawScope(rms) {
+    const w = ui.canvas.width; const h = ui.canvas.height;
+    ctxScope.fillStyle = '#000'; ctxScope.fillRect(0, 0, w, h);
+    const thY = h - (engine.thresh * 1000);
+    ctxScope.strokeStyle = '#333'; ctxScope.beginPath(); ctxScope.moveTo(0, h/2); ctxScope.lineTo(w, h/2); ctxScope.stroke();
+    ctxScope.strokeStyle = '#007bff'; ctxScope.setLineDash([2,2]); ctxScope.beginPath(); 
+    ctxScope.moveTo(0, h - (engine.thresh * 500)); ctxScope.lineTo(w, h - (engine.thresh * 500)); 
+    ctxScope.stroke(); ctxScope.setLineDash([]);
+    const barH = Math.min(rms * 500, h);
+    ctxScope.fillStyle = engine.noteOn ? '#4cd964' : '#333';
+    ctxScope.fillRect(w/2 - 20, h - barH, 40, barH);
+}
 
-        document.getElementById('startBtn').addEventListener('click', startApp);
-        document.getElementById('stopBtn').addEventListener('click', stopApp);
-    </script>
+ui.start.addEventListener('click', async () => {
+    if(engine.running) return;
+    const ready = await initAudio();
+    if(!ready) return;
+    resetToReady();
+    
+    // ★FIX: RESET ALL ENGINE STATE
+    engine.running = true;
+    engine.bpm = parseInt(ui.bpm.value);
+    engine.currentPattern = parseInt(ui.groove.value);
+    engine.pIndex = 0; engine.beatCount = 0; engine.nextTime = engine.ctx.currentTime + 0.1;
+    engine.cycleHits = []; engine.targetQueue = [];
+    
+    engine.noteOn = false; 
+    engine.noteStart = 0; 
+    engine.lastHitId = -1; 
+    
+    ui.start.style.display = 'none'; ui.stop.classList.add('active');
+    scheduler(); detectionLoop();
+});
+
+ui.stop.addEventListener('click', () => {
+    engine.running = false; clearTimeout(engine.timerID);
+    ui.start.style.display = 'block'; ui.stop.classList.remove('active');
+    ui.msg.classList.remove('blink');
+});
+
+ui.restart.addEventListener('click', resetToReady);
+
+ui.groove.addEventListener('change', () => {
+    engine.currentPattern = parseInt(ui.groove.value);
+    engine.pIndex = 0; 
+});
+
+ui.inVol.addEventListener('input', e => { engine.vol = e.target.value / 100; if(engine.gain) engine.gain.gain.value = engine.vol; });
+ui.inSens.addEventListener('input', e => engine.thresh = e.target.value / 500);
+ui.inLat.addEventListener('input', e => engine.latency = e.target.value / 1000);
+
+function resize() { ui.canvas.width = ui.canvas.clientWidth; ui.canvas.height = ui.canvas.clientHeight; }
+window.addEventListener('resize', resize); resize();
+</script>
 </body>
 </html>
